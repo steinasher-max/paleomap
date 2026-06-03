@@ -71,6 +71,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 fetch('meta.json?_=' + Date.now()).then(r => r.json()).then(meta => {
+  const SEA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwyusBAAJKAUX+5TALAAAAAElFTkSuQmCC';
   const TS = meta.tile_size || 256;
   const maxZoom = meta.max_zoom;
   const W = meta.width, H = meta.height;
@@ -90,9 +91,9 @@ fetch('meta.json?_=' + Date.now()).then(r => r.json()).then(meta => {
   const TerrainLayer = L.TileLayer.extend({
     getTileUrl: function(coords){
       const g = grid[coords.z];
-      if (!g) return L.Util.emptyImageUrl;
+      if (!g) return SEA;
       if (coords.x < 0 || coords.y < 0 || coords.x >= g.x || coords.y >= g.y)
-        return L.Util.emptyImageUrl;
+        return SEA;
       return 'tiles/' + coords.z + '/' + coords.x + '/' + coords.y + '.png';
     }
   });
@@ -100,7 +101,7 @@ fetch('meta.json?_=' + Date.now()).then(r => r.json()).then(meta => {
   const layer = new TerrainLayer('', {
     tileSize:TS, minZoom:0, maxZoom:maxZoom, noWrap:true, bounds:bounds,
     attribution:'Paleo-Map · real SRTM terrain · render pipeline v1',
-    errorTileUrl:L.Util.emptyImageUrl
+    errorTileUrl:SEA
   });
   layer.addTo(map);
 
