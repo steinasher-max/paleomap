@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Paleo-Map · Terrain</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root{--ink:#e8e4d8;--ink-dim:#9a958a;--bg:#14130f;--panel:rgba(28,26,21,0.86);
+    --line:rgba(180,170,150,0.18);--accent:#c8703a;--accent-soft:#d9a066;--sea:#4a6e8c}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;overflow:hidden}
+  #map{position:absolute;inset:0;background:#0c0b09;cursor:grab}
+  #map:active{cursor:grabbing}
+  .leaflet-container{background:#0c0b09;outline:none}
+  .plate{position:absolute;top:18px;left:18px;z-index:1000;background:var(--panel);
+    border:1px solid var(--line);border-radius:3px;padding:14px 18px 12px;
+    backdrop-filter:blur(8px);max-width:300px}
+  .plate h1{font-size:18px;font-weight:600;letter-spacing:.5px;display:flex;align-items:baseline;gap:8px}
+  .plate h1 .mark{color:var(--accent);font-size:13px;letter-spacing:2px}
+  .plate p{margin-top:5px;font-size:12.5px;color:var(--ink-dim);line-height:1.45;font-style:italic}
+  .badge{display:inline-block;margin-top:9px;font-family:ui-monospace,Menlo,monospace;
+    font-style:normal;font-size:10px;letter-spacing:1px;text-transform:uppercase;
+    color:var(--accent-soft);border:1px solid rgba(216,160,102,.35);border-radius:2px;padding:3px 7px}
+  .console{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:1000;
+    width:min(620px,calc(100% - 40px));background:var(--panel);border:1px solid var(--line);
+    border-radius:4px;padding:16px 22px 18px;backdrop-filter:blur(8px)}
+  .reading{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+  .era{font-size:22px;font-weight:600;letter-spacing:.5px}
+  .scale-note{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--ink-dim);letter-spacing:.5px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--sea),var(--accent));outline:none;cursor:pointer;margin:6px 0 2px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--ink);border:3px solid var(--accent);cursor:grab}
+  .ticks{display:flex;justify-content:space-between;margin-top:8px;
+    font-family:ui-monospace,Menlo,monospace;font-size:10px;color:var(--ink-dim)}
+  .hint{margin-top:11px;font-size:11px;color:var(--ink-dim);font-style:italic;text-align:center}
+  .readout{position:absolute;top:18px;right:18px;z-index:1000;background:var(--panel);
+    border:1px solid var(--line);border-radius:3px;padding:11px 14px;backdrop-filter:blur(8px);
+    font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--ink-dim);min-width:150px}
+  .readout .row{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
+  .readout .row b{color:var(--ink);font-weight:600}
+  .leaflet-control-zoom{border:1px solid var(--line)!important}
+  .leaflet-control-zoom a{background:var(--panel)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
+  .leaflet-control-attribution{background:rgba(20,19,15,.7)!important;color:var(--ink-dim)!important;font-size:10px!important}
+</style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="plate">
+    <h1><span class="mark">◵</span> PALEO&nbsp;TERRAIN</h1>
+    <p>The land of Israel &amp; the Levant, stripped of all human features — geology and relief only.</p>
+    <span class="badge" id="badge">real terrain</span>
+  </div>
+  <div class="readout">
+    <div class="row"><span>cursor lat</span><b id="r-lat">—</b></div>
+    <div class="row"><span>cursor lng</span><b id="r-lng">—</b></div>
+    <div class="row"><span>zoom</span><b id="r-zoom">—</b></div>
+  </div>
+  <div class="console">
+    <div class="reading">
+      <div class="era" id="era">Present day</div>
+      <div class="scale-note">step: 5,000 yr</div>
+    </div>
+    <input type="range" id="time" min="0" max="20" step="1" value="0" />
+    <div class="ticks"><span>today</span><span>25k</span><span>50k</span><span>75k</span><span>100k BP</span></div>
+    <div class="hint" id="hint">Present-day terrain layer — live. Scroll to zoom, drag to pan.</div>
+  </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+fetch('meta.json?_=' + Date.now()).then(r => r.json()).then(meta => {
+  const TS = meta.tile_size || 256;
+  const maxZoom = meta.max_zoom;
+  const W = meta.width, H = meta.height;
+  const bbox = meta.bbox || {north:33.45,south:29.4,west:34.1,east:36.65};
+  const grid = {};
+  meta.levels.forEach(l => { grid[l.z] = {x:l.tiles_x, y:l.tiles_y}; });
+
+  const map = L.map('map', {
+    crs: L.CRS.Simple, minZoom:0, maxZoom:maxZoom,
+    zoomControl:true, attributionControl:true, zoomSnap:1, zoomDelta:1
+  });
+
+  const southWest = map.unproject([0, H], maxZoom);
+  const northEast = map.unproject([W, 0], maxZoom);
+  const bounds = new L.LatLngBounds(southWest, northEast);
+
+  const TerrainLayer = L.TileLayer.extend({
+    getTileUrl: function(coords){
+      const g = grid[coords.z];
+      if (!g) return L.Util.emptyImageUrl;
+      if (coords.x < 0 || coords.y < 0 || coords.x >= g.x || coords.y >= g.y)
+        return L.Util.emptyImageUrl;
+      return 'tiles/' + coords.z + '/' + coords.x + '/' + coords.y + '.png';
+    }
+  });
+
+  const layer = new TerrainLayer('', {
+    tileSize:TS, minZoom:0, maxZoom:maxZoom, noWrap:true, bounds:bounds,
+    attribution:'Paleo-Map · real SRTM terrain · render pipeline v1',
+    errorTileUrl:L.Util.emptyImageUrl
+  });
+  layer.addTo(map);
+
+  map.fitBounds(bounds);
+  map.setMaxBounds(bounds.pad(0.25));
+
+  const rLat=document.getElementById('r-lat'), rLng=document.getElementById('r-lng'), rZoom=document.getElementById('r-zoom');
+  map.on('mousemove', e => {
+    const p = map.project(e.latlng, maxZoom);
+    const fx = Math.min(Math.max(p.x/W,0),1), fy = Math.min(Math.max(p.y/H,0),1);
+    rLng.textContent = (bbox.west + fx*(bbox.east-bbox.west)).toFixed(3)+'°E';
+    rLat.textContent = (bbox.north - fy*(bbox.north-bbox.south)).toFixed(3)+'°N';
+  });
+  const showZoom=()=>rZoom.textContent=map.getZoom().toFixed(0);
+  map.on('zoom', showZoom); showZoom();
+
+  const slider=document.getElementById('time'), era=document.getElementById('era'), hint=document.getElementById('hint');
+  function label(s){const y=s*5000;return y===0?'Present day':(y/1000)+',000 years ago';}
+  slider.addEventListener('input', () => {
+    const s=+slider.value; era.textContent=label(s);
+    if(s===0){layer.setOpacity(1);hint.textContent='Present-day terrain layer — live. Scroll to zoom, drag to pan.';}
+    else{layer.setOpacity(0.25);hint.textContent='Layer for '+label(s).toLowerCase()+' not generated yet — present-day shown dimmed.';}
+  });
+}).catch(err => {
+  document.body.insertAdjacentHTML('beforeend',
+    '<div style="position:absolute;inset:0;display:grid;place-items:center;color:#c8703a;font-family:monospace;text-align:center;padding:40px">'+
+    'Could not load meta.json / tiles.<br><br>Run the server from inside output_present:<br><br>'+
+    '<code style="color:#e8e4d8">python3 -m http.server 8000</code></div>');
+  console.error(err);
+});
+</script>
+</body>
+</html>

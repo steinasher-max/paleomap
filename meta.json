@@ -1,0 +1,51 @@
+{
+  "tile_size": 256,
+  "min_zoom": 0,
+  "max_zoom": 4,
+  "width": 1284,
+  "height": 2400,
+  "levels": [
+    {
+      "z": 0,
+      "tiles_x": 1,
+      "tiles_y": 1,
+      "count": 1
+    },
+    {
+      "z": 1,
+      "tiles_x": 2,
+      "tiles_y": 2,
+      "count": 4
+    },
+    {
+      "z": 2,
+      "tiles_x": 3,
+      "tiles_y": 4,
+      "count": 12
+    },
+    {
+      "z": 3,
+      "tiles_x": 5,
+      "tiles_y": 8,
+      "count": 40
+    },
+    {
+      "z": 4,
+      "tiles_x": 9,
+      "tiles_y": 16,
+      "count": 144
+    }
+  ],
+  "bbox": {
+    "north": 33.45,
+    "south": 29.4,
+    "west": 34.1,
+    "east": 36.65
+  },
+  "dataset": "srtm30m",
+  "api": "opentopodata",
+  "grid": [
+    200,
+    107
+  ]
+}
